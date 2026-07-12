@@ -12,6 +12,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.config.database import Base
 from app.config.settings import settings
+from app.models.room import Room, RoomMember  # noqa: F401 — register model with Base.metadata
 from app.models.user import User  # noqa: F401 — register model with Base.metadata
 
 config = context.config

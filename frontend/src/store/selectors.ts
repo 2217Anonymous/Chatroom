@@ -12,6 +12,7 @@ export const selectActiveRoomId = createSelector(selectRoom, (room) => room.acti
 export const selectChat = (state: RootState) => state.chat
 export const selectTypingUsers = createSelector(selectChat, (chat) => chat.typingUsers)
 export const selectOnlineUsers = createSelector(selectChat, (chat) => chat.onlineUsers)
+export const selectWsConnected = createSelector(selectChat, (chat) => chat.wsConnected)
 export const selectNotifications = createSelector(selectChat, (chat) => chat.notifications)
 
 export const selectIsAdmin = createSelector(

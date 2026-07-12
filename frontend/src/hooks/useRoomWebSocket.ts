@@ -1,56 +1,118 @@
-import { useEffect, useRef, useCallback } from 'react'
-import { useAppDispatch } from '../store/hooks'
-import { setTypingUsers, addNotification } from '../store/chatSlice'
+import { setOnlineUsers, setTypingUsers, addNotification } from '../store/chatSlice'
 
-const WS_BASE = import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8000'
+function getWebSocketUrl(roomId: string, token: string): string {
+  const encodedToken = encodeURIComponent(token)
+  const base = import.meta.env.VITE_WS_BASE_URL
+  if (base) {
+    return `${base}/ws/rooms/${roomId}?token=${encodedToken}`
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${protocol}//${window.location.host}/ws/rooms/${roomId}?token=${encodedToken}`
+}
 
-export function useRoomWebSocket(roomId: string | null, token: string | null) {
-  const dispatch = useAppDispatch()
-  const wsRef = useRef<WebSocket | null>(null)
+export type WsMessageHandler = (msg: Record<string, unknown>) => void
 
-  const send = useCallback((data: object) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(data))
+export function createRoomWebSocket(
+  roomId: string,
+  token: string,
+  onMessage: WsMessageHandler,
+  onStatusChange?: (status: 'connecting' | 'connected' | 'disconnected') => void,
+): { close: () => void; send: (data: object) => void } {
+  let ws: WebSocket | null = null
+  let pingInterval: ReturnType<typeof setInterval> | null = null
+  let reconnectTimeout: ReturnType<typeof setTimeout> | null = null
+  let closed = false
+
+  const send = (data: object) => {
+    if (ws?.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(data))
     }
-  }, [])
+  }
 
-  useEffect(() => {
-    if (!roomId || !token) return
+  const connect = () => {
+    if (closed) return
+    onStatusChange?.('connecting')
+    ws = new WebSocket(getWebSocketUrl(roomId, token))
 
-    const ws = new WebSocket(`${WS_BASE}/ws/rooms/${roomId}?token=${token}`)
-    wsRef.current = ws
+    ws.onopen = () => {
+      onStatusChange?.('connected')
+      pingInterval = setInterval(() => send({ type: 'ping' }), 30000)
+    }
 
     ws.onmessage = (event) => {
-      const msg = JSON.parse(event.data)
-      switch (msg.type) {
-        case 'typing':
-          dispatch(setTypingUsers(msg.is_typing ? [msg.user_id] : []))
-          break
-        case 'user_online':
-        case 'user_offline':
-          dispatch(addNotification(`${msg.user_id} is ${msg.type === 'user_online' ? 'online' : 'offline'}`))
-          break
-        case 'notification':
-          dispatch(addNotification(msg.message || 'New notification'))
-          break
-        case 'read_receipt':
-          break
+      try {
+        const msg = JSON.parse(event.data)
+        onMessage(msg)
+      } catch {
+        // ignore malformed messages
       }
     }
 
-    ws.onopen = () => {
-      const interval = setInterval(() => send({ type: 'ping' }), 30000)
-      ws.addEventListener('close', () => clearInterval(interval))
+    ws.onclose = () => {
+      onStatusChange?.('disconnected')
+      if (pingInterval) clearInterval(pingInterval)
+      if (!closed) {
+        reconnectTimeout = setTimeout(connect, 3000)
+      }
     }
 
-    return () => {
-      ws.close()
-      wsRef.current = null
+    ws.onerror = () => {
+      ws?.close()
     }
-  }, [roomId, token, dispatch, send])
+  }
 
-  const sendTyping = useCallback((isTyping: boolean) => send({ type: 'typing', is_typing: isTyping }), [send])
-  const sendReadReceipt = useCallback((messageId: string) => send({ type: 'read', message_id: messageId }), [send])
+  connect()
 
-  return { sendTyping, sendReadReceipt }
+  return {
+    close: () => {
+      closed = true
+      if (pingInterval) clearInterval(pingInterval)
+      if (reconnectTimeout) clearTimeout(reconnectTimeout)
+      ws?.close()
+    },
+    send,
+  }
+}
+
+export function handleWsChatEvent(
+  msg: Record<string, unknown>,
+  dispatch: ReturnType<typeof import('../store/hooks').useAppDispatch>,
+  onNewMessage?: (message: unknown) => void,
+  onMessageEdited?: (message: unknown) => void,
+  onMessageDeleted?: (messageId: string) => void,
+) {
+  switch (msg.type) {
+    case 'connected':
+      dispatch(setOnlineUsers((msg.online_users as string[]) ?? []))
+      break
+    case 'typing':
+      if (msg.is_typing) {
+        dispatch(setTypingUsers([msg.user_id as string]))
+      } else {
+        dispatch(setTypingUsers([]))
+      }
+      break
+    case 'user_online':
+    case 'user_offline':
+      dispatch(setOnlineUsers((msg.online_users as string[]) ?? []))
+      dispatch(
+        addNotification(
+          `User ${msg.type === 'user_online' ? 'joined' : 'left'} the room`,
+        ),
+      )
+      break
+    case 'new_message':
+      onNewMessage?.(msg.message)
+      break
+    case 'message_edited':
+      onMessageEdited?.(msg.message)
+      break
+    case 'message_deleted':
+      onMessageDeleted?.(msg.message_id as string)
+      break
+    case 'read_receipt':
+      break
+    case 'pong':
+      break
+  }
 }

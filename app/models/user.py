@@ -11,8 +11,9 @@ import uuid
 from datetime import datetime
 from sqlalchemy import Boolean, DateTime, String, func
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.config.database import Base
+
 
 class User(Base):
     __tablename__ = "users"
@@ -40,6 +41,16 @@ class User(Base):
         server_default=func.now(),
         onupdate=func.now(),
         nullable=False,
+    )
+
+    created_rooms: Mapped[list["Room"]] = relationship(
+        "Room",
+        back_populates="creator",
+        foreign_keys="Room.created_by",
+    )
+    room_memberships: Mapped[list["RoomMember"]] = relationship(
+        "RoomMember",
+        back_populates="user",
     )
 
     def __repr__(self) -> str:

@@ -1,36 +1,38 @@
-"""HTTP request/response logging middleware."""
+"""HTTP-only logging middleware (WebSocket-safe)."""
 
 import time
 import uuid
 
-from fastapi import Request, Response
 from loguru import logger
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
-class LoggingMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+class LoggingMiddleware:
+    """Pure ASGI middleware that only intercepts HTTP — WebSockets pass through untouched."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
         request_id = str(uuid.uuid4())[:8]
+        path = scope.get("path", "")
+        method = scope.get("method", "")
         start = time.perf_counter()
 
-        logger.info(
-            "→ {} {} [request_id={}]",
-            request.method,
-            request.url.path,
-            request_id,
-        )
+        logger.info("→ {} {} [request_id={}]", method, path, request_id)
 
-        response = await call_next(request)
+        async def send_with_request_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                headers.append((b"x-request-id", request_id.encode()))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_request_id)
 
         duration_ms = (time.perf_counter() - start) * 1000
-        logger.info(
-            "← {} {} status={} duration={:.2f}ms [request_id={}]",
-            request.method,
-            request.url.path,
-            response.status_code,
-            duration_ms,
-            request_id,
-        )
-
-        response.headers["X-Request-ID"] = request_id
-        return response
+        logger.info("← {} {} duration={:.2f}ms [request_id={}]", method, path, duration_ms, request_id)

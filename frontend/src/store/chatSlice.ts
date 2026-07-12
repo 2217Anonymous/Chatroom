@@ -4,12 +4,14 @@ interface ChatState {
   typingUsers: string[]
   onlineUsers: string[]
   notifications: string[]
+  wsConnected: boolean
 }
 
 const initialState: ChatState = {
   typingUsers: [],
   onlineUsers: [],
   notifications: [],
+  wsConnected: false,
 }
 
 const chatSlice = createSlice({

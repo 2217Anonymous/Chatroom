@@ -1,0 +1,2 @@
+{"sessionId": "43a26a", "runId": "pre-fix", "hypothesisId": "A", "location": "main.py:pgadmin_check", "message": "Docker internal DB URL in use", "data": {"database_url": "postgresql://postgres:***@postgres:5432/chatroom", "expected_pgadmin_port": 5433}, "timestamp": 1783847903795}
+{"sessionId": "43a26a", "runId": "pre-fix", "hypothesisId": "C", "location": "main.py:pgadmin_check", "message": "Docker Postgres reachable from FastAPI", "data": {"database": "chatroom", "user": "postgres", "status": "ok"}, "timestamp": 1783847903844}

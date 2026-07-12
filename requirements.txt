@@ -1,0 +1,45 @@
+fastapi
+uvicorn[standard]
+
+# Database
+sqlalchemy
+alembic
+psycopg2-binary
+
+# Validation
+pydantic
+pydantic-settings
+
+# Authentication & Security
+python-jose[cryptography]
+passlib[bcrypt]
+python-multipart
+
+# Redis
+redis
+
+# WebSocket
+websockets
+
+# HTTP Client
+httpx
+
+# Environment Variables
+python-dotenv
+
+# Logging
+loguru
+
+# Email Validation
+email-validator
+
+# AWS (Optional)
+boto3
+
+# Testing
+pytest
+pytest-asyncio
+
+# Development
+black
+isort

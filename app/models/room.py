@@ -53,6 +53,11 @@ class Room(Base):
         back_populates="room",
         cascade="all, delete-orphan",
     )
+    messages: Mapped[list["Message"]] = relationship(
+        "Message",
+        back_populates="room",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<Room id={self.id} name={self.name}>"

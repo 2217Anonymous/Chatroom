@@ -52,6 +52,19 @@ class User(Base):
         "RoomMember",
         back_populates="user",
     )
+    social_accounts: Mapped[list["SocialAccount"]] = relationship(
+        "SocialAccount",
+        back_populates="user",
+    )
+    roles: Mapped[list["Role"]] = relationship(
+        "Role",
+        secondary="user_roles",
+        back_populates="users",
+    )
+    messages: Mapped[list["Message"]] = relationship(
+        "Message",
+        back_populates="user",
+    )
 
     def __repr__(self) -> str:
         return f"<User id={self.id} username={self.username}>"
